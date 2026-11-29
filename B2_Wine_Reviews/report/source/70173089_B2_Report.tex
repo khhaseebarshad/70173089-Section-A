@@ -1,0 +1,149 @@
+\input{b_preamble}
+\begin{document}
+\twocolumn[{%
+\begin{center}
+{\footnotesize\scshape The University of Lahore $\bullet$ Department of Intelligent Systems $\bullet$ AI-101 Introduction to Artificial Intelligence}\\[3pt]
+{\Large\bfseries Task [B2]: Predicting Wine Critic Scores from Tasting Notes and Metadata}\\[3pt]
+{\normalsize Muhammad Haseeb Arshad \quad$|$\quad Roll No.\ 70173089 \quad$|$\quad Section \SECTION}\\[2pt]
+{\small Repository: \texttt{https://github.com/khhaseebarshad/70173089-Section-A} \quad$|$\quad Instructor: Dr.\ Muhammad Awais, AI Architect}
+\end{center}\vspace{2pt}}]
+
+\section{Introduction}
+Wine retailers and review sites want to estimate how a critic would score a wine from its tasting note, price and
+origin, for example to rank new listings that have not been reviewed yet. I predicted WineEnthusiast critic points
+(80--100) from the free-text description, log-price and origin metadata, compared a mean baseline with three
+regression models and ran a metadata/text/combined ablation after removing duplicate reviews. The best model
+(LightGBM on combined features, selected on validation MAE) reached a test MAE of 1.109 points
+(RMSE 1.421, $R^2$ = 0.789), against 2.529 for the mean baseline.
+
+\section{Problem Statement}
+Input $x$: a review's tasting note (free text), price in USD (partly missing) and categorical metadata (country,
+province, variety, winery, taster name). Output $y\in[80,100]$: the points awarded, a regression task. Success is
+measured on the test set by MAE (primary), RMSE and $R^2$, plus MAE per points band. Constraints: thousands of
+duplicate reviews must be removed before splitting to avoid leakage, price is missing for part of the data, and the
+target is concentrated around 85--92 points.
+
+\section{Dataset Used}
+\emph{Wine Reviews}~[1] (Kaggle, file \texttt{winemag-data-130k-v2.csv}, scraped from WineEnthusiast in 2017):
+129,971 reviews $\times$ 13 columns. \textbf{Cleaning:} the raw file contains 9,983 exact duplicate rows and
+9,983 duplicates on (description, title); I removed the latter before any split, leaving 119,988 reviews.
+Features: $\log(\text{price})$ with median imputation and a missing indicator; one-hot top-$N$ categories per column
+(rarer values grouped as ``infrequent''); TF-IDF of the description.
+
+\section{Dataset Statistics}
+Table~\ref{tab:stats} summarises the de-duplicated data; Fig.~\ref{fig:eda} shows the points and price
+distributions, points vs.\ $\log(\text{price})$, description length vs.\ points and the top countries.
+\begin{table}[h]\centering\caption{Dataset statistics (after de-duplication).}\label{tab:stats}
+\resizebox{\columnwidth}{!}{\begin{tabular}{@{}lr@{}}\toprule
+Property & Value\\\midrule
+Reviews (after de-duplication) & 119988\\
+Target range / mean $\pm$ sd & 80--100 / 88.44 $\pm$ 3.09\\
+Price missing (%) & 7.0\\
+Description words (mean / median) & 40.4 / 40\\
+Distinct countries / varieties / wineries & 43 / 707 / 16757\\
+Train / validation / test & 95,990 / 11,999 / 11,999\\\bottomrule
+\end{tabular}}\end{table}
+\begin{figure}[h]\centering
+\includegraphics[width=\columnwidth]{B2_eda.png}
+\caption{Points distribution, price and $\log$(price), points vs.\ $\log$(price) (with $r$), description length vs.\ points, top-10 countries.}\label{fig:eda}
+\end{figure}
+
+\section{Methodology}
+\subsection{Learning Setting}
+Supervised regression. Models: a mean-prediction baseline (\texttt{DummyRegressor}); Ridge regression (linear model
+on sparse TF-IDF, interpretable coefficients); Linear SVR (robust linear model with an absolute-error loss); and
+LightGBM~[3] (gradient-boosted trees that capture non-linear price/origin interactions). Features are built with a
+scikit-learn~[2] \texttt{ColumnTransformer}: log-price (median imputation + missing indicator, standardised), one-hot
+country (top 20), province (50), variety (60), winery (200) and taster (25), and TF-IDF of the description (word
+1--2-grams, $\min\_df=3$, 40k features, sublinear tf).
+\subsection{Data Split Approach}
+After de-duplication: 80/10/10 train/validation/test split with random seed 42. All transformers are fitted on the
+training split only; hyperparameters are chosen by validation MAE and the test split is used once per model and
+feature view.
+\subsection{Parameter Settings}
+\begin{table}[h]\centering\caption{Search spaces and selected values (combined features).}\label{tab:hp}
+\resizebox{\columnwidth}{!}{\begin{tabular}{@{}lll@{}}\toprule
+Model & Search space & Selected (val MAE)\\\midrule
+Mean baseline & -- & mean of train (2.525)\\
+Ridge & $\alpha\in\{0.3,1,3,10\}$ & alpha=1 (1.153)\\
+Linear SVR & $C\in\{0.03,0.1,0.3\}$, $\epsilon=0$ & C=0.3, epsilon=0.0 (1.187)\\
+LightGBM & leaves $\in\{63,127\}$, lr 0.08 & num leaves=127, learning rate=0.08 (1.112)\\
+\bottomrule
+\multicolumn{3}{@{}l}{\footnotesize LightGBM: 800 trees, colsample 0.3, subsample 0.8.}
+\end{tabular}}\end{table}
+
+\section{Results and Analysis}
+\subsection{Results}
+\begin{table}[h]\centering\caption{Test-set MAE / $R^2$ for every model and feature view. Best in bold.}\label{tab:res}
+\resizebox{\columnwidth}{!}{\begin{tabular}{@{}lccc@{}}\toprule
+Model & Metadata & Text & Combined\\\midrule
+Mean baseline & 2.529 / -0.000 & 2.529 / -0.000 & 2.529 / -0.000\\
+Ridge & 1.817 / 0.447 & 1.298 / 0.717 & 1.143 / 0.777\\
+Linear SVR & 1.814 / 0.442 & 1.357 / 0.687 & 1.178 / 0.760\\
+LightGBM & \textbf{1.735 / 0.489} & \textbf{1.286 / 0.720} & \textbf{1.109 / 0.789}\\
+\bottomrule
+\multicolumn{4}{@{}l}{\footnotesize Cells: MAE (points) / $R^2$. RMSE of the best model: 1.421.}
+\end{tabular}}\end{table}
+\begin{table}[h]\centering\caption{Error by points band (best model) and the effect of skipping de-duplication (Ridge).}\label{tab:band}
+\resizebox{\columnwidth}{!}{\begin{tabular}{@{}lccc@{}}\toprule
+Points band & $n$ & MAE & Mean bias (pred$-$true)\\\midrule
+80--84 & 1216 & 1.377 & +1.096\\
+85--89 & 6248 & 1.010 & +0.228\\
+90--94 & 4299 & 1.139 & -0.615\\
+95--100 & 236 & 1.845 & -1.775\\
+\midrule
+Setting (Ridge, combined) & MAE & RMSE & $R^2$\\\midrule
+De-duplicated (proper) & 1.143 & 1.460 & 0.777\\
+Raw file (with duplicates) & 1.128 & 1.444 & 0.780\\
+-- test rows also in train & 0.887 & 1.126 & 0.766\\
+\bottomrule
+\end{tabular}}\end{table}
+\begin{figure}[h]\centering
+\includegraphics[width=\columnwidth]{B2_residuals_band.png}
+\caption{Residuals vs.\ predicted points (left) and mean prediction per true score (right) for LightGBM.}\label{fig:res}
+\end{figure}
+\subsection{Analysis}
+\textbf{What the tasting note adds.} With metadata only (price and origin) the best model reaches MAE
+1.735 ($R^2$ 0.489); adding the description lowers MAE to 1.109 ($R^2$ 0.789), a reduction of
+0.626 points (36.1\,\%). Text alone (MAE 1.286) is far better than metadata alone, so the
+critic's own words carry most of the signal, and price/origin add a smaller complementary part.
+
+\textbf{Words that move the score.} The text-only Ridge model gives the largest positive coefficients to
+``beautiful'', ``gorgeous'', ``superb'', ``delicious'', ``complex'', ``beautifully'', ``impressive'', ``stunning'', ``opulent'', ``rich'', ``powerful'', ``wonderful'', ``brilliant'', and the most negative to ``lacks'', ``strange'', ``odd'', ``watery'', ``weird'', ``sour'', ``simple'', ``weak'', ``vegetal'', ``puckering'', ``thin'', ``weedy'', ``flat'', ``acceptable'', ``unfortunately'', ``rough'', ``mealy'', ``bitter''. Praise adjectives (beautiful, gorgeous, superb, delicious, complex, opulent) carry the largest positive Ridge coefficients, while fault words (lacks, watery, weird, sour, thin, bitter, mealy) carry the largest negative ones - the linear text model mostly recovers critic sentiment. Several ageing-window year tokens (2020-2030) also surface as positive, reflecting that reviewers who give drinking-window years tend to be describing age-worthy, higher-scoring wines rather than the year itself causing the score.
+
+\textbf{Why the extremes are predicted worst.} MAE is 1.377 for 80--84 and 1.845 for 95--100,
+versus 1.010 for 85--89 (Table~\ref{tab:band}). The mean bias is +1.10 in the lowest band and
+-1.77 in the highest: low-scored wines are over-predicted and top wines under-predicted. This is
+regression to the mean: the models minimise average error over a target concentrated around the mean, so when a
+description does not fully explain an extreme score, the prediction is pulled towards the middle; extreme scores are
+also rare in training (only 236 test reviews are 95+), so there is little data to learn them from
+(Fig.~\ref{fig:res}, right).
+
+\textbf{Without de-duplication.} I re-ran the same Ridge pipeline (combined features) on the raw file with
+the same split recipe; there, 12.1\,\% of the test rows have an identical description in the training split.
+The raw-file test MAE is 1.128 vs.\ 1.143 after de-duplication, and on the duplicated test rows alone it is 0.887: the model is partly scored on reviews it has already memorised, so the score is optimistic and does not reflect performance on new reviews.
+
+\textbf{Limitations.} Bag-of-words ignores word order and negation; scores of different tasters are not calibrated
+against each other; prices and vintages change over time.
+
+\section{Conclusion}
+The tasting note is the most informative input, and combining it with log-price and origin gave the lowest error for every model (selected model: MAE 1.109 points). Extreme scores remain hard because of regression to the mean, and de-duplication is
+essential for an honest test score. Next I would try sentence embeddings and a model that is aware of the taster.
+
+\section*{AI Use Disclosure}
+I used Claude (Anthropic, Claude Opus 5.5) for generating the notebook code (data loading, feature construction,
+preprocessing pipelines, model training/tuning, evaluation and plotting) and for drafting this report's text,
+including the analysis paragraphs, from the outputs of my own notebook run. The following parts were generated or
+substantially assisted by AI: all notebook code cells; all sections of this report. I verified this content by
+running the notebook end-to-end on my laptop, checking every number in the report against the notebook outputs, and
+reviewing the code and text. All experiments and results in this report were produced by my own run of the notebook;
+I checked the AI-drafted analysis against them and take full responsibility for this work.
+
+{\footnotesize
+\section*{References}
+\begin{enumerate}[label={[\arabic*]},leftmargin=*,itemsep=0pt]
+\item Z.~Thoutt (zynicide), ``Wine Reviews,'' Kaggle dataset. \url{https://www.kaggle.com/datasets/zynicide/wine-reviews}
+\item F.~Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in Python,'' \emph{JMLR}, vol.~12, pp.~2825--2830, 2011.
+\item G.~Ke \emph{et al.}, ``LightGBM: A highly efficient gradient boosting decision tree,'' in \emph{Proc. NeurIPS}, 2017, pp.~3146--3154.
+\end{enumerate}}
+\end{document}
