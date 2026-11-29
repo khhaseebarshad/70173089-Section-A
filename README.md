@@ -68,3 +68,16 @@ Use the same scikit-learn version for the app as the one that trained the A/B mo
 MarianMT / ResNet-50 weights the first time (internet needed once).
 
 See [AI_DISCLOSURE.md](AI_DISCLOSURE.md) for the AI-use statement.
+
+## Trained C-pool models (GitHub Release)
+
+The C1-C3 deep-learning weights are too large for a normal git push (GitHub's limit is 100 MB per file), so they are attached to the release **models-v1**:
+https://github.com/khhaseebarshad/70173089-Section-A/releases/tag/models-v1
+
+| File | Task | Contents |
+|---|---|---|
+| C1_models.zip | C1 English-Urdu NMT | trained seq2seq checkpoints and tokenizer files |
+| C2_models.zip | C2 XSum summarisation | fine-tuned BART and LSTM seq2seq checkpoints |
+| C3_models.zip | C3 Flickr8k captioning | merge-model and Show-Attend-Tell checkpoints |
+
+Unzip each into its task folder (e.g. `C2_News_Summarisation/`) to use the models in the Model Studio GUI. The A and B models are in each task's `models/` folder in the repo.
