@@ -1,0 +1,196 @@
+\input{common.tex}
+\usepackage{float}
+\begin{document}
+\header{C2}{Abstractive Summarisation of BBC News Articles}
+
+\section{Introduction}
+XSum asks for the hardest kind of news summary: one sentence, usually in words that do not appear
+in the article. I compared a Lead-1 baseline, an attention-based LSTM encoder--decoder trained from scratch,
+and a fine-tuned pretrained BART model on 1{,}000 test articles.
+\textbf{Main finding:} fine-tuned \texttt{bart-base} reached ROUGE-1/2/L 37.38 / 15.39 / 30.26,
+far ahead of my LSTM model (23.00 / 6.01 / 18.72 with beam search) and of Lead-1
+(16.19 / 1.59 / 11.95); its summaries are fluent but often state wrong names, places or numbers.
+
+\section{Problem Statement}
+Given an article $x$ (a sequence of subword tokens), generate a one-sentence summary $y$ by
+modelling $p(y\mid x)=\prod_t p(y_t\mid y_{<t},x)$. This is supervised sequence-to-sequence learning
+(text $\rightarrow$ text). The success metrics are ROUGE-1, ROUGE-2 and ROUGE-L F1 \cite{rouge}
+against the single reference summary, plus average output length. Constraints: long inputs, highly
+abstractive targets and one free GPU.
+
+\section{Dataset Used}
+XSum \cite{xsum} (Hugging Face \texttt{EdinburghNLP/xsum}): 226{,}711 BBC articles, each paired
+with a one-sentence summary written by the journalist. Following the task, I drew 20{,}000 /
+1{,}000 / 1{,}000 articles from the official train / validation / test splits with seed 42; 3
+training pairs with an empty article or summary were dropped, leaving 19{,}997 / 1{,}000 / 1{,}000.
+No other cleaning was needed. The two learned tokenisers (my SentencePiece vocabulary and BART's
+tokenizer) were fitted on, or come with, training data only.
+
+
+
+\section{Dataset Statistics}
+\begin{table}[H]\centering
+\caption{Statistics of the 19{,}997 training pairs (words).}\label{tab:stats}
+\tabfit{\small
+\begin{tabular}{lr}
+\toprule
+Property & Value\\
+\midrule
+Articles train / val / test & 19{,}997 / 1{,}000 / 1{,}000\\
+Article words: mean / median / 95th pct & 379 / 302 / 936\\
+Summary words: mean / median / 95th pct & 21.7 / 22 / 30\\
+Compression ratio (article / summary), median & 14.0\\
+Novel summary bigrams (not in article), mean & 83.1\,\%\\
+Articles longer than 400 words & 35.0\,\%\\
+\bottomrule
+\end{tabular}}
+\end{table}
+\begin{figure}[H]\centering
+\includegraphics[width=\columnwidth]{figs/C2_stats.png}
+\caption{Article length (red line: truncation point), summary length and share of novel bigrams.}\label{fig:stats}
+\end{figure}
+Summaries are short and nearly constant in length, while articles vary widely. On average 83.1\,\%
+of a summary's bigrams never occur in the article, so XSum is strongly abstractive.
+
+\section{Methodology}
+\subsection{Learning Setting}
+Supervised seq2seq. \textbf{Baseline:} Lead-1, the first sentence of the article.
+\textbf{Model~1 (trained by me):} one shared SentencePiece BPE vocabulary of 16k pieces
+\cite{spm}; a bidirectional LSTM encoder, Bahdanau attention \cite{bahdanau} and an LSTM decoder
+whose output projection is tied to the shared embedding; articles truncated to 400 subwords,
+summaries to 40; teacher forcing and early stopping on validation loss. \textbf{Model~2:}
+\texttt{facebook/bart-base} \cite{bart} (pretrained, about 140\,M parameters) fine-tuned for 3 epochs with
+Hugging Face Transformers \cite{hf}, source truncated to 512 tokens; decoding uses beam search with
+\texttt{no\_repeat\_ngram\_size=3}.
+
+\subsection{Data Split Approach}
+Official XSum splits, sub-sampled as in Section~3. The validation articles drive early stopping
+(Model~1) and best-checkpoint selection (Model~2); the 1{,}000 test articles are used once. Seed 42.
+
+\subsection{Parameter Settings}
+\begin{table}[H]\centering
+\caption{Hyperparameters and training cost (Kaggle, Tesla T4).}\label{tab:hp}
+\tabfit{\small
+\begin{tabular}{lcc}
+\toprule
+Setting & Model 1 (LSTM) & Model 2 (BART)\\
+\midrule
+Embedding / hidden / attention & 256 / 512 (bidir.) / 256 & pretrained\\
+Max source / target tokens & 400 / 40 & 512 / 64\\
+Optimiser, learning rate & AdamW, $10^{-3}$ & AdamW, $5\times10^{-5}$\\
+Batch / other & 32, clip 1.0, l.s.\ 0.1, drop.\ 0.3 & 16, w.d.\ 0.01, fp16\\
+Schedule / stopping & plateau LR, patience 3 & 5\,\% warm-up, best of 3\\
+Epochs run (best) & 15 (14) & 3 (3)\\
+Parameters & 12.76\,M & $\approx$140\,M\\
+Training time & 27.6 min & 40.1 min\\
+Decoding & greedy; beam 4 & beam 4, no-repeat 3\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\section{Results and Analysis}
+\subsection{Results}
+\begin{table}[H]\centering
+\caption{Test results on 1{,}000 articles (ROUGE F1 $\times100$). Best in bold. Reference summaries
+average 21.64 words.}\label{tab:res}
+\tabfit{\small
+\begin{tabular}{lcccc}
+\toprule
+System & R-1 & R-2 & R-L & Avg.\ words\\
+\midrule
+Lead-1 baseline & 16.19 & 1.59 & 11.95 & 20.78\\
+M1 BiLSTM+attn, greedy & 22.72 & 5.11 & 18.27 & 20.19\\
+M1 BiLSTM+attn, beam 4 & 23.00 & 6.01 & 18.72 & 17.81\\
+M2 bart-base, fine-tuned & \textbf{37.38} & \textbf{15.39} & \textbf{30.26} & 17.82\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table*}[t]\centering
+\caption{Two of the five test examples printed in the notebook (all five are in
+\texttt{figures/C2\_examples.csv}).}\label{tab:ex}
+\scriptsize
+\begin{tabular}{p{0.19\textwidth}p{0.235\textwidth}p{0.235\textwidth}p{0.235\textwidth}}
+\toprule
+Article (start) & Reference & Model 1 (beam 4) & Model 2 (BART)\\
+\midrule
+The two-page note, addressed to Mrs Ellis and dated 19 August 1945, finds him dealing with the subject of joy\ldots &
+An unpublished letter from writer and scholar CS Lewis has made \pounds 4,600 at auction in Gloucestershire, more than three times the original estimate. &
+A man has been found guilty of the letter of a letter letter to the US's most important letter. &
+A letter written by one of the most highly regarded English writers of the 20th Century has been sold for \pounds 1,500.\\
+\addlinespace
+
+The 22-year-old has not appeared for Shrewsbury this season, but has played once for Mansfield Town\ldots &
+Lincoln City have signed Shrewsbury winger James Caton on loan until the end of the season. &
+League Two side Shrewsbury Town have signed midfielder Shrewsbury Town for an undisclosed fee until the end of the season. &
+Stevenage have signed former Shrewsbury Town defender Luke Caton on a season-long loan deal.\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.92\columnwidth]{figs/C2_loss_curves.png}
+\caption{Loss curves (scales not comparable). Model~1 validation loss: 6.56$\rightarrow$5.50 (best,
+epoch 14), still nearly flat at the 15-epoch limit; Model~2: 4.07$\rightarrow$3.97.}\label{fig:loss}
+\end{figure}
+
+
+
+\subsection{Analysis}
+\textbf{Why does Lead-1 do poorly?} On CNN/DailyMail the first sentences are a strong summary, but
+XSum was built by taking the journalist's introductory sentence as the summary and removing it from
+the article \cite{xsum}. Lead-1 therefore copies what is effectively the second sentence, which
+rarely restates the main point, and 83.1\,\% of summary bigrams are not in the article at all, so
+extraction cannot reach them: Lead-1 gets only 1.59 ROUGE-2.
+
+\textbf{Hallucination in 20 Model~2 summaries.} The notebook prints 20 test summaries next to the
+first 600 characters of each article. An automatic check that only flags capitalised words and
+numbers missing from the article marks 8 of 20. Reading the 20 summaries against these excerpts, I
+found 11 of 20 with at least one unsupported or contradicted fact: wrong first names for real
+people (``Mark'' Strachan for Gordon Strachan, ``Luke'' Allsop, ``Luke'' Aiton, ``Ryan'' MacLean,
+``James'' Surman), a wrong age and city for a crash victim, ``attempted murder'' in two court stories
+where it was not charged, a conviction for a man whose convictions were quashed, a film role in
+\emph{Casablanca} and the age 86 for an actress the article does not link to either, and Welsh
+Labour instead of the Conservatives. As only the excerpts were checked, this count is approximate.
+BART writes fluent sentences in the XSum style and fills gaps with plausible but wrong details.
+Model~2's scores may also be slightly optimistic, because BART's large web and news pre-training
+data could contain some of these public BBC articles (possible contamination).
+
+\textbf{What does truncation cost?} Model~1 sees at most 400 subwords, which cuts 47.9\,\% of
+training articles. Decoding Model~2 with the source cut to 128, 256 and 512 tokens gives ROUGE-L
+27.71, 29.45 and 30.26 (ROUGE-1 34.62, 36.43, 37.38): longer input helps, with diminishing returns.
+Only 2.2\,\% of the reference summaries' content words appear solely after the article's 400th word,
+so in XSum most of the needed information is near the start and truncation costs little.
+
+\textbf{Repetition in Model~1.} 45.3\,\% of Model~1's greedy outputs and 30.0\,\% of its beam
+outputs repeat a word 3-gram, against 0.3\,\% for Model~2 and 0.2\,\% for the references
+(e.g.\ ``letter letter'' in Table~\ref{tab:ex}). Model~1 has no coverage mechanism, so
+its attention can return to the same positions, and with 20k articles its decoder is a weak language
+model that falls back on frequent words; training with teacher forcing also leaves it unused to its
+own mistakes (exposure bias). Model~2 cannot repeat a 3-gram because \texttt{no\_repeat\_ngram\_size=3}
+forbids it. Model~1 also uses fewer distinct words (1{,}683 with beam vs.\ 4{,}064 for Model~2, 5{,}511 in references). Both models fail on Welsh-language BBC articles, which
+appear in XSum: Model~1 emits unknown pieces and Model~2 copies the article's first sentence.
+
+\section{Conclusion}
+Fine-tuning a pretrained encoder--decoder was by far the most effective approach (ROUGE-L 30.26 vs.\
+18.72 for the model trained from scratch and 11.95 for Lead-1), but its summaries often contain
+unsupported facts. Next I would add a factual-consistency check, a coverage penalty for the LSTM
+model and BERTScore as a second metric.
+
+\aidisclosure
+
+\begin{thebibliography}{9}\footnotesize\setlength{\itemsep}{0pt}
+\bibitem{xsum} S.~Narayan, S.~B.~Cohen and M.~Lapata, ``Don't give me the details, just the summary!
+Topic-aware convolutional neural networks for extreme summarization,'' in \emph{Proc.\ EMNLP}, 2018.
+\bibitem{rouge} C.-Y.~Lin, ``ROUGE: A package for automatic evaluation of summaries,'' in
+\emph{Text Summarization Branches Out (ACL Workshop)}, 2004.
+\bibitem{bahdanau} D.~Bahdanau, K.~Cho and Y.~Bengio, ``Neural machine translation by jointly
+learning to align and translate,'' in \emph{Proc.\ ICLR}, 2015.
+\bibitem{spm} T.~Kudo and J.~Richardson, ``SentencePiece: A simple and language independent subword
+tokenizer and detokenizer for neural text processing,'' in \emph{Proc.\ EMNLP: System Demonstrations}, 2018.
+\bibitem{bart} M.~Lewis \emph{et al.}, ``BART: Denoising sequence-to-sequence pre-training for
+natural language generation, translation, and comprehension,'' in \emph{Proc.\ ACL}, 2020.
+\bibitem{hf} T.~Wolf \emph{et al.}, ``Transformers: State-of-the-art natural language processing,''
+in \emph{Proc.\ EMNLP: System Demonstrations}, 2020.
+\end{thebibliography}
+\end{document}
