@@ -1,0 +1,2 @@
+# GUI app — install on top of ../requirements.txt
+streamlit>=1.36
