@@ -1,0 +1,5 @@
+# AI Use Disclosure
+
+I used Claude (Anthropic, Claude Opus 5.5) for generating the notebook code for all nine tasks (data loading, feature construction, preprocessing pipelines, model training and tuning, evaluation and plotting), the helper scripts and the Model Studio GUI app, and for drafting the text of the nine reports, including the analysis paragraphs, from the outputs of my own notebook runs. The following parts were generated or substantially assisted by AI: all notebook code cells (A1–C3), the `app/` folder and the `.bat`/`.ps1` helper scripts, and all sections of the nine reports. I verified this content by running every notebook end-to-end myself (A1–B3 on my laptop, C1–C3 on Kaggle with a Tesla T4 GPU), checking every number in the reports against the notebook outputs, and reviewing the code and text.
+
+All experiments and results in these reports were produced by my own runs of the notebooks; I checked the AI-drafted analysis against them and take full responsibility for this work.
