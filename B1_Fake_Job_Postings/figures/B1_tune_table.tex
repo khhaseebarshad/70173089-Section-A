@@ -1,0 +1,10 @@
+\begin{tabular}{lllrrr}
+\toprule
+ & Model & Selected params & Val PR-AUC & Threshold (val) & Time (s) \\
+\midrule
+0 & Logistic Regression & \{'C': 10\} & 0.933 & 0.793 & 230.800 \\
+1 & Linear SVM & \{'C': 1\} & 0.943 & 0.077 & 253.500 \\
+2 & Complement NB & \{'alpha': 0.03\} & 0.884 & 0.993 & 153.900 \\
+3 & LightGBM & \{'learning\_rate': 0.05, 'num\_leaves': 63\} & 0.949 & 0.029 & 759.000 \\
+\bottomrule
+\end{tabular}
