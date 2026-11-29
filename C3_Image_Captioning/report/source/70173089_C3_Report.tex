@@ -1,0 +1,179 @@
+\input{common.tex}
+\begin{document}
+\header{C3}{Image Captioning with a CNN Encoder and an LSTM Decoder}
+
+\section{Introduction}
+Automatic image descriptions make photos searchable by text and accessible to blind and low-vision
+users. I built two captioners on Flickr8k that share a frozen ImageNet ResNet-50 encoder: the
+``merge'' model, where an LSTM reads the caption prefix and the image vector is merged just before
+the softmax, and a Show-Attend-Tell variant with soft attention over the $7\times7$ feature map. Both
+were decoded greedily and with beam search ($k=3,5$). \textbf{Main finding:} attention plus beam~5
+gave the best result on the 1{,}091 test images (BLEU-1 64.92, BLEU-4 23.03, against 20.40 for the
+merge model), and beam search raised BLEU for both models while making the captions shorter and less
+varied.
+
+\section{Problem Statement}
+Given an RGB image $I$, learn $p(y\mid I)=\prod_t p(y_t\mid y_{<t},I)$ and generate an English caption
+$y$. This is supervised sequence generation (image $\rightarrow$ text). Success metrics are corpus
+BLEU-1 to BLEU-4 \cite{bleu} against all five human references per image, plus the number of
+distinct words used as a diversity measure. Constraints: only 6{,}000 training images, a long-tailed
+vocabulary, and five valid but different references per image.
+
+\section{Dataset Used}
+Flickr8k \cite{flickr8k} (Kaggle \texttt{adityajn105/flickr8k}): 8{,}091 photos of people and animals
+in everyday scenes, each with five crowd-sourced captions (40{,}455 in total). The data were
+\textbf{split by image} (seed 42) into 6{,}000 / 1{,}000 / 1{,}091 images (30{,}000 / 5{,}000 /
+5{,}455 captions), so the five captions of an image never fall into different sets; an assertion in
+the notebook checks this. Preprocessing: lower-casing, removal of punctuation and digits, collapsed
+spaces, and \texttt{<start>}/\texttt{<end>} tokens. Words seen fewer than 5 times in the training
+captions became \texttt{<unk>}; no captions were removed.
+
+\section{Dataset Statistics}
+\begin{table}[h]\centering
+\caption{Dataset statistics.}\label{tab:stats}
+\tabfit{\small
+\begin{tabular}{lr}
+\toprule
+Property & Value\\
+\midrule
+Images (train / val / test) & 6{,}000 / 1{,}000 / 1{,}091\\
+Captions & 40{,}455\\
+Caption words: mean / median / 95th pct & 10.8 / 10 / 18\\
+Vocabulary before / after min.\ freq.\ 5 & 7{,}427 / 2{,}546\\
+Training-token coverage after threshold & 97.46\,\%\\
+Max.\ caption length used (incl.\ tokens) & 24\\
+\bottomrule
+\end{tabular}}
+\end{table}
+The threshold removes two thirds of the word types but only 2.5\,\% of training tokens. Fig.~\ref{fig:stats} shows that most captions have 7--14 words and that the vocabulary is
+dominated by ``a'', ``in'', ``the'', ``on'', ``dog'', ``man'' and similar words, a first hint at
+why models favour generic phrases.
+\begin{figure}[h]\centering
+\includegraphics[width=0.86\columnwidth]{figs/C3_caption_stats.png}
+\caption{Caption-length distribution and the 20 most frequent training words.}\label{fig:stats}
+\end{figure}
+
+\begin{figure*}[t]\centering
+\includegraphics[width=0.52\textwidth]{figs/C3_examples.jpg}\\[2pt]
+\includegraphics[width=0.64\textwidth]{figs/C3_attention.jpg}
+\caption{Top: three good and three poor test captions of Model 2 (beam 5), ranked by smoothed
+sentence BLEU-4 (GEN = generated, REF = first reference). Bottom: Model 2 attention over the
+$7\times7$ grid for the first eight generated words of the best example.}\label{fig:ex}
+\end{figure*}
+
+\section{Methodology}
+\subsection{Learning Setting}
+Supervised image-to-sequence learning. \textbf{Encoder:} frozen ResNet-50 \cite{resnet}
+(ImageNet weights); features were extracted once (57\,s) and cached, as a 2048-d pooled vector for
+Model~1 and a $49\times2048$ grid for Model~2. \textbf{Model~1 (merge) \cite{merge}:} image vector
+$\rightarrow$ dropout $\rightarrow$ dense 256 (ReLU); caption prefix $\rightarrow$ embedding 256
+$\rightarrow$ LSTM 256; the two are added and passed through a dense layer to a softmax over the
+vocabulary. \textbf{Model~2 (variation: attention) \cite{sat}:} Show-Attend-Tell, with soft additive
+attention over the 49 regions, a gating scalar, hidden state initialised from the mean feature, and
+doubly stochastic attention regularisation ($\lambda=1$). Both were trained with teacher forcing and
+cross-entropy.
+
+\subsection{Data Split Approach}
+Split by image as described in Section~3. The vocabulary was built from training captions only, the
+validation images were used for early stopping and the learning-rate schedule, and the test images
+were used once. Seed 42 for Python, NumPy and PyTorch.
+
+\subsection{Parameter Settings}
+\begin{table}[h]\centering
+\caption{Hyperparameters and training cost (Kaggle, Tesla T4).}\label{tab:hp}
+\tabfit{\small
+\begin{tabular}{lcc}
+\toprule
+Setting & Model 1 (merge) & Model 2 (attention)\\
+\midrule
+Embedding / LSTM hidden & 256 / 256 & 256 / 512\\
+Image input & 2048-d $\rightarrow$ dense 256 & $49\times2048$, attention 256\\
+Dropout / extra loss & 0.5 / -- & 0.5 / $\lambda=1.0$\\
+Optimiser, batch & \multicolumn{2}{c}{Adam lr $4\times10^{-4}$, batch 64, clip 5}\\
+Early stopping & \multicolumn{2}{c}{patience 4 on validation loss, max 30 epochs}\\
+Epochs run (best) & 21 (17) & 14 (10)\\
+Parameters & 2.42\,M & 11.54\,M\\
+Training time & 4.1 min & 10.8 min\\
+\bottomrule
+\end{tabular}}
+\end{table}
+Decoding: greedy, and beam search with $k=3$ and $k=5$ (length penalty 0.7, max.\ 24 tokens).
+
+\section{Results and Analysis}
+\subsection{Results}
+\begin{table}[h]\centering
+\caption{Test results on 1{,}091 images (corpus BLEU $\times100$ against all 5 references). Best
+in bold.}\label{tab:res}
+\tabfit{\small
+\begin{tabular}{llcccccc}
+\toprule
+Model & Decoding & B-1 & B-2 & B-3 & B-4 & Distinct & Len.\\
+\midrule
+M1 merge & greedy & 58.74 & 40.47 & 26.83 & 17.60 & \textbf{480} & 10.71\\
+ & beam 3 & 61.34 & 42.77 & 29.13 & 19.80 & 472 & 10.36\\
+ & beam 5 & 62.06 & 43.48 & 29.82 & 20.40 & 469 & 10.05\\
+M2 attention & greedy & 61.06 & 43.34 & 29.52 & 19.52 & 378 & 10.33\\
+ & beam 3 & 64.37 & 46.54 & 32.85 & 22.69 & 366 & 9.98\\
+ & beam 5 & \textbf{64.92} & \textbf{47.04} & \textbf{33.27} & \textbf{23.03} & 354 & 9.77\\
+\midrule
+\multicolumn{2}{l}{References (1st caption)} & -- & -- & -- & -- & 1{,}573 & 11.32\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[h]\centering
+\includegraphics[width=0.52\columnwidth]{figs/C3_loss_curves.png}
+\caption{Training and validation loss. Model 2's loss includes the attention penalty, so the two
+curves are not directly comparable.}\label{fig:loss}
+\end{figure}
+
+
+\subsection{Analysis}
+\textbf{Does beam search help, and does it make captions generic?} Yes on both counts. Beam~5 raised
+BLEU-4 from 17.60 to 20.40 for Model~1 (+2.80) and from 19.52 to 23.03 for Model~2 (+3.51), with
+similar gains on BLEU-1--3, at about 10$\times$ the decoding time (13.4\,s vs.\ 1.3\,s for Model~2).
+At the same time, captions got shorter (Model~2: 10.33$\rightarrow$9.77 words) and used fewer
+distinct words (378$\rightarrow$366$\rightarrow$354). Beam search prefers the highest-probability
+sequence, which is usually the most common phrasing. The attention model is the most accurate but
+also the least varied: 354 distinct words, against 480 for greedy Model~1 and 1{,}573 in the first
+reference captions alone.
+
+\textbf{Why safe, repetitive captions?} Cross-entropy training rewards the most likely word at each
+step, and Flickr8k is dominated by dogs, people and a few scenes (Fig.~\ref{fig:stats}). The best
+system produced only 980 different captions for 1{,}091 images; ``a brown and white dog is running
+through the g[rass]'' appears 8 times and ``a group of people sit on a bench'' 7 times. BLEU rewards
+such hedging, because generic n-grams match at least one of the five references. 
+
+\textbf{Common errors.} Comparing the share of Model~2 (beam~5) captions that contain a word
+with the share of test images where any reference does, counting is the clearest weakness: ``two''
+9.5 vs.\ 24.1\,\%, ``three'' 1.4 vs.\ 6.2\,\%, ``men'' 1.4 vs.\ 7.6\,\%, ``women'' 0.2 vs.\
+3.6\,\%. Colours are under-used and simplified (``white'' 14.4 vs.\ 28.0, ``yellow'' 1.0 vs.\
+8.8, ``green'' 1.3 vs.\ 9.3\,\%). Gender is a biased default: ``man'' is produced readily, and in 24 of
+1{,}091 captions (2.2\,\%) the gender contradicts all five references, for example three smiling boys
+described as ``a woman in a red shirt and a woman'' (Fig.~\ref{fig:ex}). Action errors appear in the
+poor examples too: two women riding pedal carts became ``a girl \dots sitting on a bench''. The
+attention maps move across the image as words are generated, which helps on salient objects but not
+with counting.
+
+\section{Conclusion}
+Spatial attention and beam search together gave the best captions (BLEU-4 23.03), but both push the
+model towards short, generic descriptions, and counting, colour and gender errors remain. Next I would
+fine-tune the CNN, try diversity-promoting decoding and compare against a pretrained captioner such as
+BLIP.
+
+\aidisclosure
+
+\begin{thebibliography}{9}\footnotesize\setlength{\itemsep}{0pt}
+\bibitem{flickr8k} M.~Hodosh, P.~Young and J.~Hockenmaier, ``Framing image description as a ranking
+task: Data, models and evaluation metrics,'' \emph{J.\ Artificial Intelligence Research}, vol.~47,
+pp.~853--899, 2013.
+\bibitem{resnet} K.~He, X.~Zhang, S.~Ren and J.~Sun, ``Deep residual learning for image
+recognition,'' in \emph{Proc.\ CVPR}, 2016.
+\bibitem{merge} M.~Tanti, A.~Gatt and K.~P.~Camilleri, ``Where to put the image in an image caption
+generator,'' \emph{Natural Language Engineering}, vol.~24, no.~3, pp.~467--489, 2018.
+\bibitem{sat} K.~Xu \emph{et al.}, ``Show, attend and tell: Neural image caption generation with
+visual attention,'' in \emph{Proc.\ ICML}, 2015.
+\bibitem{bleu} K.~Papineni, S.~Roukos, T.~Ward and W.-J.~Zhu, ``BLEU: a method for automatic
+evaluation of machine translation,'' in \emph{Proc.\ ACL}, 2002.
+\end{thebibliography}
+\end{document}
