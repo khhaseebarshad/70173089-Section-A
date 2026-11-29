@@ -1,0 +1,12 @@
+\begin{tabular}{lllrr}
+\toprule
+ & Model & Selected params & Val macro-F1 & Time (s) \\
+\midrule
+1 & SVM (RBF) & \{'C': 100, 'gamma': 0.05\} & 0.939 & 30.900 \\
+3 & Random Forest & \{'max\_depth': None, 'min\_samples\_leaf': 1, 'n\_estimators': 300\} & 0.934 & 36.400 \\
+2 & k-NN & \{'n\_neighbors': 11, 'weights': 'distance'\} & 0.933 & 2.700 \\
+4 & Hist. Gradient Boosting & \{'learning\_rate': 0.1, 'max\_iter': 300, 'max\_leaf\_nodes': 31\} & 0.933 & 184.300 \\
+5 & MLP & \{'alpha': 0.0001, 'hidden\_layer\_sizes': (128, 64)\} & 0.932 & 23.700 \\
+0 & Logistic Regression & \{'C': 100\} & 0.932 & 4.300 \\
+\bottomrule
+\end{tabular}

@@ -1,0 +1,44 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage[scaled=0.92]{helvet}
+\usepackage[a4paper,top=1.6cm,bottom=1.8cm,left=1.6cm,right=1.6cm,columnsep=0.55cm]{geometry}
+\usepackage{graphicx,booktabs,xcolor,amsmath,amssymb,array}
+\usepackage[font=small,labelsep=colon,skip=3pt]{caption}
+\usepackage{adjustbox}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\titleformat{\section}{\sffamily\bfseries\large}{\thesection.}{0.4em}{}
+\titleformat{\subsection}{\sffamily\bfseries\normalsize}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{7pt}{3pt}
+\titlespacing*{\subsection}{0pt}{4pt}{2pt}
+\setlength{\textfloatsep}{6pt plus 2pt}\setlength{\floatsep}{5pt}\setlength{\intextsep}{5pt}
+\setlength{\abovecaptionskip}{3pt}
+\setlength{\parskip}{0pt}
+\renewcommand{\thetable}{\arabic{table}}
+\newcommand{\SECTION}{A}
+\newcommand{\GHUSER}{khhaseebarshad}
+\newcommand{\NAME}{Muhammad Haseeb Arshad}
+\newcommand{\ROLL}{70173089}
+\newcommand{\tabfit}[1]{\begin{adjustbox}{max width=\columnwidth}#1\end{adjustbox}}
+\newcommand{\header}[2]{%
+\twocolumn[{%
+\begin{center}
+{\footnotesize\textsc{The University of Lahore $\bullet$ Department of Intelligent Systems $\bullet$ AI-101 Introduction to Artificial Intelligence}}\\[3pt]
+{\LARGE\bfseries Task #1: #2}\\[5pt]
+\NAME \quad$|$\quad Roll No.\ \ROLL \quad$|$\quad Section \SECTION\\[2pt]
+{\footnotesize Repository: \texttt{https://github.com/khhaseebarshad/70173089-Section-A} \quad$|$\quad Instructor: Dr.\ Muhammad Awais, AI Architect}
+\end{center}\vspace{2pt}\hrule\vspace{8pt}}]}
+\newcommand{\aidisclosure}{%
+\section*{AI Use Disclosure}
+I used Claude (Anthropic, Claude Opus 5.5) for generating the notebook code (data loading,
+preprocessing pipelines, model training/tuning, evaluation and plotting) and for drafting this
+report's text, including the analysis paragraphs, from the outputs of my own notebook run. The
+following parts were generated or substantially assisted by AI: all notebook code cells; all
+sections of this report. I verified this content by running the notebook end-to-end on my laptop,
+checking every number in the report against the notebook outputs, and reviewing the code and text.
+All experiments and results in this report were produced by my own run of the notebook; I checked
+the AI-drafted analysis against them and take full responsibility for this work.}
