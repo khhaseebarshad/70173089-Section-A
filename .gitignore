@@ -1,6 +1,7 @@
 # datasets: download per <task>/data/README.md (not redistributed)
 **/data/*
 !**/data/README.md
+!**/data/*.csv
 # very large checkpoints / caches (C-pool weights live in the Kaggle outputs)
 *.pt
 *.pth
