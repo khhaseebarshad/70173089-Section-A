@@ -1,0 +1,12 @@
+\begin{tabular}{lllrrr}
+\toprule
+ & Model & Best params & CV F1 mean & CV F1 std & Fit time (s) \\
+\midrule
+1 & SVM (RBF) & \{'C': 10, 'gamma': 'scale'\} & 0.967 & 0.011 & 0.500 \\
+0 & Logistic Regression & \{'C': 1, 'penalty': 'l2'\} & 0.964 & 0.021 & 8.100 \\
+2 & k-NN & \{'n\_neighbors': 3, 'weights': 'uniform'\} & 0.963 & 0.025 & 0.800 \\
+4 & Gradient Boosting & \{'learning\_rate': 0.05, 'max\_depth': 2, 'n\_estimators': 300\} & 0.961 & 0.015 & 8.700 \\
+3 & Random Forest & \{'max\_depth': None, 'min\_samples\_leaf': 1, 'n\_estimators': 500\} & 0.949 & 0.028 & 13.000 \\
+5 & MLP & \{'alpha': 0.0001, 'hidden\_layer\_sizes': (32,)\} & 0.876 & 0.044 & 0.600 \\
+\bottomrule
+\end{tabular}

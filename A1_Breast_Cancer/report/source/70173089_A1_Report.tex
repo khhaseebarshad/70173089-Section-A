@@ -1,0 +1,166 @@
+\input{common.tex}
+\begin{document}
+\header{A1}{Breast Cancer Diagnosis from Cell-Nucleus Measurements}
+
+\section{Introduction}
+A fine-needle aspirate (FNA) of a breast mass is cheap and minimally invasive, but reading the
+cytology image is slow and subjective. Numerical descriptors of the cell nuclei let a classifier act
+as a fast second opinion. Because a missed malignancy costs far more than a false alarm, models must
+be judged on malignant-class recall and F1, not on accuracy. I tuned six classifiers with stratified
+5-fold cross-validation (CV), evaluated them once on a held-out test set, studied the decision
+threshold and tested the effect of removing highly correlated features. \textbf{Main finding:} the
+SVM (RBF) chosen by CV reached F1\,=\,0.963 and ROC-AUC\,=\,0.993 on the test set; lowering its
+threshold from 0.5 to 0.3 lifted recall from 0.929 to 0.952 at a cost of 0.048 in precision.
+
+\section{Problem Statement}
+Given $\mathbf{x}\in\mathbb{R}^{30}$ (mean, standard error and ``worst'' value of ten nucleus
+properties), learn $f:\mathbf{x}\mapsto y\in\{0,1\}$ with $y=1$ \emph{malignant} (positive class)
+and $y=0$ benign. This is supervised binary classification. Success metrics: recall and F1 of the
+malignant class and ROC-AUC; accuracy is reported but not used to choose the model. Constraints:
+moderate imbalance (37.3\,\% malignant) and asymmetric error cost (false negatives $\gg$ false
+positives).
+
+\section{Dataset Used}
+Breast Cancer Wisconsin (Diagnostic), UCI Machine Learning Repository, id 17 \cite{wdbc}
+(\url{https://archive.ics.uci.edu/dataset/17}),
+licence CC BY 4.0, loaded with
+\texttt{sklearn.datasets\-.load\_breast\_cancer} \cite{sklearn}. Each sample is one digitised FNA
+image \cite{street}; ten properties (radius, texture, perimeter, area, smoothness, compactness,
+concavity, concave points, symmetry, fractal dimension) are summarised by mean, standard error and
+worst value. scikit-learn encodes benign as 1, so the label was flipped to make malignant the positive
+class. There are no missing values and no duplicate rows, so no rows were removed.
+
+\section{Dataset Statistics}
+Table~\ref{tab:stats} summarises the data. The correlation heat-map (Fig.~\ref{fig:corr}) shows
+21 feature pairs with $|r|>0.9$, dominated by the size group (e.g.\ mean radius--mean perimeter
+$r=0.998$, worst radius--worst perimeter $r=0.994$, mean radius--mean area $r=0.987$).
+
+\begin{table}[h]\centering
+\caption{Dataset statistics.}\label{tab:stats}
+\small
+\begin{tabular}{lr}
+\toprule
+Property & Value\\
+\midrule
+Samples (after cleaning) & 569\\
+Features (num./cat./text) & 30 / 0 / 0\\
+Target classes & binary (malignant = 1)\\
+Benign / malignant & 357 (62.7\,\%) / 212 (37.3\,\%)\\
+Missing values / duplicate rows & 0\,\% / 0\\
+Train / test & 455 / 114\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]\centering
+\includegraphics[width=0.68\columnwidth]{figs/A1_correlation_heatmap.png}
+\caption{Feature correlation matrix. Radius, perimeter and area (mean and worst) form a block with
+$|r|>0.9$.}\label{fig:corr}
+\end{figure}
+
+\section{Methodology}
+\subsection{Learning Setting}
+Supervised binary classification. Models: Logistic Regression (linear baseline), SVM with RBF kernel
+and k-NN (distance-based, suited to scaled continuous features), Random Forest and Gradient Boosting
+(non-linear tree ensembles) and an MLP (optional neural model). Every model is a scikit-learn
+\texttt{Pipeline} of \texttt{StandardScaler} followed by the classifier.
+
+\subsection{Data Split Approach}
+Stratified 80/20 train/test split (455/114; malignant share 0.374/0.368), random seed 42. All tuning
+used stratified 5-fold CV on the training set only, scored by malignant F1; the scaler sits inside the
+pipeline, so it is fitted on training folds only. The final model is the one with the best CV F1, and
+the test set is used once. The threshold was chosen on out-of-fold training predictions, not on the
+test set.
+
+\subsection{Parameter Settings}
+\begin{table}[h]\centering
+\caption{Hyperparameters (grid search, 5-fold CV, scoring F1).}\label{tab:hp}
+\tabfit{\small
+\begin{tabular}{lll}
+\toprule
+Model & Search space & Selected\\
+\midrule
+LogReg & $C\in\{0.01,0.1,1,10,100\}$ & $C=1$\\
+SVM (RBF) & $C\in\{0.1,1,10,100\}$, $\gamma\in\{\text{scale},10^{-3},10^{-2},0.1\}$ & $C=10$, scale\\
+k-NN & $k\in\{3,5,7,9,11,15\}$, uniform/distance & $k=3$, uniform\\
+Random Forest & trees$\in\{200,500\}$, depth$\in\{\text{None},5,10\}$, leaf$\in\{1,3\}$ & 500, None, 1\\
+Grad.\ Boosting & trees$\in\{100,300\}$, lr$\in\{0.05,0.1\}$, depth$\in\{2,3\}$ & 300, 0.05, 2\\
+MLP & hidden$\in\{(32),(64,32)\}$, $\alpha\in\{10^{-4},10^{-3},10^{-2}\}$ & (32), $10^{-4}$\\
+\bottomrule
+\end{tabular}}
+\end{table}
+CV F1 (mean\,$\pm$\,std): SVM $0.967\pm0.011$, LogReg $0.964\pm0.021$, k-NN $0.963\pm0.025$,
+Grad.\ Boosting $0.962\pm0.015$, Random Forest $0.949\pm0.028$, MLP $0.877\pm0.044$. CV recall of the
+SVM was $0.965\pm0.029$ and CV ROC-AUC $0.993\pm0.006$.
+
+\section{Results and Analysis}
+\subsection{Results}
+Table~\ref{tab:test} compares all tuned models on the test set (used once); Fig.~\ref{fig:roc}
+shows the SVM confusion matrix and the ROC curves, and Table~\ref{tab:thr} the threshold study.
+\begin{table}[h]\centering
+\caption{Test-set results (malignant = positive, threshold 0.5). Best value in bold.}\label{tab:test}
+\tabfit{\small\input{tables/test.tex}}
+\end{table}
+
+\begin{figure}[h]\centering
+\includegraphics[width=\columnwidth]{figs/A1_confusion_roc.png}
+\caption{Left: test confusion matrix of the SVM (3 false negatives, 0 false positives). Right: ROC
+curves of all models on the test set.}\label{fig:roc}
+\end{figure}
+
+\begin{table}[h]\centering
+\caption{Threshold study for the SVM on the test set.}\label{tab:thr}
+\tabfit{\small\input{tables/thr.tex}}
+\end{table}
+
+\subsection{Analysis}
+\textbf{Best model and why accuracy misleads.} By the pre-registered rule (best CV F1) the SVM (RBF)
+is the final model: test accuracy 0.974, precision 1.000, recall 0.929, F1 0.963. The MLP scored
+higher on this particular test split (F1 0.976) but had the lowest and least stable CV F1
+($0.877\pm0.044$); with only 42 malignant test cases, one extra correct prediction moves recall by
+0.024, so I did not switch models after seeing the test set. Accuracy alone is misleading: the
+majority-class rule that always predicts ``benign'' scores 0.632 accuracy while detecting no
+malignancy at all (Table~\ref{tab:test}).
+
+\textbf{Threshold.} Out-of-fold recall of the SVM at 0.5 was already 0.965, but on the test set it
+was 0.929 (3 missed malignancies). Lowering the threshold to 0.3 reaches recall 0.952 (FN 3$\to$2) at
+the cost of 2 false positives (precision $1.000\to0.952$). At 0.2 recall rises to 0.976 (FN\,=\,1)
+while precision falls to 0.891 (FP\,=\,5); going lower only adds false positives
+(0.069: precision 0.774, FP\,=\,12). Lowering the threshold therefore trades false negatives for
+false positives, and for screening a threshold of 0.2--0.3 is the better operating point.
+
+\textbf{Features and correlation.} Random Forest importances are led by worst perimeter, worst
+area, worst concave points, mean concave points and worst radius, i.e.\ nucleus size and contour
+concavity. The largest standardised Logistic Regression coefficients are worst texture, radius error
+and worst symmetry. Dropping one feature from every $|r|>0.9$ pair (10 features removed, 20 kept)
+barely changed performance: SVM test F1 $0.963\to0.964$ (recall $0.929\to0.952$), LogReg F1
+$0.951\to0.950$, and SVM CV F1 $0.967\to0.953$ (Table~\ref{tab:abl}). The redundant features add
+little information, so a smaller model is equally accurate.
+
+\begin{table}[h]\centering
+\caption{Effect of removing highly correlated features (test set).}\label{tab:abl}
+\tabfit{\small\input{tables/abl.tex}}
+\end{table}
+
+\textbf{Limitations.} The test set is small (114 samples), so differences of one or two cases are
+not significant; the data come from a single institution, and the model is an educational
+prototype, not a diagnostic device.
+
+\section{Conclusion}
+A scaled SVM (RBF) separates malignant from benign masses very well (ROC-AUC 0.993, F1 0.963).
+Accuracy hides missed cancers, and moving the threshold to 0.2--0.3 cuts false negatives at a modest
+precision cost. Next I would use repeated CV or a larger external test set to choose the threshold
+more reliably.
+
+\aidisclosure
+
+\begin{thebibliography}{9}\small
+\bibitem{wdbc} W.~Wolberg, O.~Mangasarian, N.~Street and W.~Street, ``Breast Cancer Wisconsin
+(Diagnostic),'' UCI Machine Learning Repository, 1995. doi:10.24432/C5DW2B.
+\bibitem{street} W.~N.~Street, W.~H.~Wolberg and O.~L.~Mangasarian, ``Nuclear feature extraction for
+breast tumor diagnosis,'' in \emph{Proc.\ SPIE 1905, Biomedical Image Processing and Biomedical
+Visualization}, 1993, pp.~861--870.
+\bibitem{sklearn} F.~Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in Python,''
+\emph{JMLR}, vol.~12, pp.~2825--2830, 2011.
+\end{thebibliography}
+\end{document}
