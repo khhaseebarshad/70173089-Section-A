@@ -1,0 +1,12 @@
+\begin{tabular}{llllrr}
+\toprule
+ & Model & class\_weight & Selected params & Val macro-F1 & Time (s) \\
+\midrule
+0 & Logistic Regression & None & \{'C': 10\} & 0.452 & 128.400 \\
+1 & Logistic Regression & balanced & \{'C': 1\} & 0.500 & 136.500 \\
+2 & Linear SVM & None & \{'C': 1\} & 0.443 & 54.200 \\
+3 & Linear SVM & balanced & \{'C': 0.1\} & 0.492 & 56.300 \\
+4 & LightGBM & None & \{'num\_leaves': 31\} & 0.451 & 620.700 \\
+5 & LightGBM & balanced & \{'num\_leaves': 31\} & 0.471 & 642.200 \\
+\bottomrule
+\end{tabular}
